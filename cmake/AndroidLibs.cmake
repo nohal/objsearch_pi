@@ -83,8 +83,21 @@ include_directories(
   ${_qt_include}/QtTest
   ${_master_base}/wxWidgets/include/
   ${_wx_setup})
+
+# The compiler support library must precede libgorp.so. The one linked to here
+# also exports some of its functions, but the one in current OpenCPN does not.
+execute_process(
+  COMMAND ${CMAKE_CXX_COMPILER} --target=${CMAKE_CXX_COMPILER_TARGET}
+          -print-libgcc-file-name
+  OUTPUT_VARIABLE _compiler_rt
+  OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT EXISTS "${_compiler_rt}")
+  message(FATAL_ERROR "Cannot find compiler support library: ${_compiler_rt}")
+endif()
+
 target_link_libraries(
   ${PACKAGE_NAME}
+  ${_compiler_rt}
   ${_libgorp}
   ${_qtlibs}/libQt5Core.so
   ${_qtlibs}/libQt5OpenGL.so
