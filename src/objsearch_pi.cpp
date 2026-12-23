@@ -40,7 +40,6 @@
 
 #include "objsearch_pi.h"
 #ifdef __ANDROID__
-#include "objsearchwebconfig.h"
 #include <QtGui/QGuiApplication>
 #include <wx/dir.h>
 #endif
@@ -252,8 +251,16 @@ int objsearch_pi::Init()
     AddLocaleCatalog(_T ( "opencpn-objsearch_pi" ));
 
 #ifdef __ANDROID__
-    m_webconfig_timer.Bind(
-        wxEVT_TIMER, [this](wxTimerEvent&) { RunWebConfigRequest(); });
+    m_webconfig_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+        // OpenCPN keeps running below the page
+        if (QGuiApplication::applicationState() == Qt::ApplicationActive) {
+            m_webconfig_timer.Stop();
+            const auto action = std::move(m_after_page);
+            m_after_page = nullptr;
+            if (action)
+                action();
+        }
+    });
 #endif
 
     ::wxDisplaySize(&m_display_width, &m_display_height);
@@ -430,6 +437,10 @@ void objsearch_pi::OnToolbarToolCallback(int id)
     m_shown = !m_shown;
 
     SetToolbarItemState(id, false);
+#ifdef __ANDROID__
+    if (OpenSearchPage())
+        return;
+#endif
     m_pObjSearchDialog->ClearFeatures();
     for (std::map<wxString, int>::iterator it = m_featuresInDb.begin();
         it != m_featuresInDb.end(); ++it)
@@ -1497,17 +1508,53 @@ void objsearch_pi::ImportCSV(const wxString& path, wxWindow* parent)
 }
 
 #ifdef __ANDROID__
-void objsearch_pi::RunWebConfigRequest()
+void objsearch_pi::RunAfterPage(std::function<void()> action)
 {
-    // OpenCPN keeps running below the page
-    if (QGuiApplication::applicationState() != Qt::ApplicationActive) {
-        m_webconfig_timer.StartOnce(500);
-        return;
+    m_after_page = std::move(action);
+    m_webconfig_timer.Start(200);
+}
+
+bool objsearch_pi::OpenSearchPage()
+{
+    std::vector<objsearch_webconfig::FeatureType> types;
+    for (const auto& feature : m_featuresInDb) {
+        types.push_back({ feature.first,
+            ObjSearchDialogImpl::HumanizeFeatureName(feature.first) });
     }
+    m_search.range = m_iLimitRange;
+    const double lat = GetLat();
+    const double lon = GetLon();
+    return m_webconfig.Open(
+        objsearch_webconfig::BuildSearchForm(m_search, types,
+            getUsrDistanceUnit_Plugin(-1), toUsrDistance_Plugin(1., -1)),
+        objsearch_webconfig::kSearchJs,
+        [this](const std::string& values) {
+            objsearch_webconfig::SearchRequest search;
+            if (!objsearch_webconfig::ParseSearch(values, search))
+                return;
+            m_search = search;
+            m_iLimitRange = search.range;
+            SaveConfig();
+            if (search.settings) {
+                RunAfterPage(
+                    [this]() { ShowPreferencesDialog(m_parent_window); });
+            } else if (search.show) {
+                RunAfterPage([search]() {
+                    JumpToPosition(
+                        search.lat, search.lon, wxMax(search.scale, 0.001));
+                });
+            }
+        },
+        // SQLite serializes the access from several threads
+        [this, lat, lon](const std::string& query) {
+            return objsearch_webconfig::FindObjects(*m_db, query, lat, lon);
+        });
+}
+
+void objsearch_pi::RunWebConfigRequest(const std::string& values)
+{
     objsearch_webconfig::Request request;
-    const std::string values = std::move(m_webconfig_values);
-    m_webconfig_values.clear();
-    if (values.empty() || !objsearch_webconfig::ParseValues(values, request)) {
+    if (!objsearch_webconfig::ParseValues(values, request)) {
         return;
     }
     if (!request.import_file.IsEmpty()) {
@@ -1551,8 +1598,7 @@ void objsearch_pi::ShowPreferencesDialog(wxWindow* parent)
     // The page may be saved several times, only the last request counts
     if (m_webconfig.Open(objsearch_webconfig::BuildForm(area, files, dir), "",
             [this](const std::string& values) {
-                m_webconfig_values = values;
-                m_webconfig_timer.StartOnce(500);
+                RunAfterPage([this, values]() { RunWebConfigRequest(values); });
             })) {
         return;
     }

@@ -30,6 +30,7 @@
 #include <wx/wxprec.h>
 
 #include <cmath>
+#include <functional>
 #include <map>
 #include <queue>
 #include <string>
@@ -49,6 +50,7 @@
 
 #include "ObjSearchDialog.h"
 #ifdef __ANDROID__
+#include "objsearchwebconfig.h"
 #include "webconfig.h"
 #endif
 
@@ -166,6 +168,11 @@ public:
 
     void SortResults();
 
+    /// Get the description of a feature for the user
+    ///
+    /// \param feature_name Feature name used by the charts
+    static wxString HumanizeFeatureName(const wxString& feature_name);
+
 protected:
     CheckListComboPopup* m_clcPopup;
     void OnSearch(wxCommandEvent& event);
@@ -188,7 +195,6 @@ protected:
     }
 
 private:
-    wxString HumanizeFeatureName(const wxString& feature_name);
     void SaveSettings();
     objsearch_pi* p_plugin;
 };
@@ -291,14 +297,28 @@ private:
     int m_iProcessed;
 
 #ifdef __ANDROID__
-    /// Do what was requested on the configuration page. Waits until the page is
-    /// closed.
-    void RunWebConfigRequest();
+    /// Do something after the page is closed. Replaces what was to be done
+    /// before.
+    ///
+    /// \param action What to do
+    void RunAfterPage(std::function<void()> action);
 
-    /// Touch friendly configuration page
+    /// Do what was requested on the configuration page
+    ///
+    /// \param values The values saved
+    void RunWebConfigRequest(const std::string& values);
+
+    /// Show the touch friendly search page
+    ///
+    /// \return false if not possible
+    bool OpenSearchPage();
+
+    /// Touch friendly search or configuration page
     webconfig::WebConfig m_webconfig;
-    /// Values saved last on the page and not processed yet, empty if none
-    std::string m_webconfig_values;
+    /// The last search
+    objsearch_webconfig::SearchRequest m_search;
+    /// What to do after the page is closed, empty if nothing
+    std::function<void()> m_after_page;
     /// Waits for the page to be closed
     wxTimer m_webconfig_timer;
 #endif

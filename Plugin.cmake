@@ -102,9 +102,14 @@ macro(add_plugin_libraries)
   elseif(WITH_TESTS)
     enable_testing()
     add_subdirectory(opencpn-libs/jsoncpp)
-    add_executable(webconfig_test tests/webconfig_test.cpp
-                                  src/objsearchwebconfig.cpp)
-    target_link_libraries(webconfig_test ocpn::jsoncpp ${wxWidgets_LIBRARIES})
+    add_subdirectory(opencpn-libs/webconfig)
+    add_executable(
+      webconfig_test
+      tests/webconfig_test.cpp src/objsearchwebconfig.cpp
+      wxsqlite3-5.0.2/src/wxsqlite3.cpp
+      sqlite3mc-2.6.1-sqlite-3.54.0-amalgamation/sqlite3mc_amalgamation.c)
+    target_link_libraries(webconfig_test ocpn::jsoncpp ocpn::webconfig
+                          ${wxWidgets_LIBRARIES})
     add_test(NAME webconfig COMMAND webconfig_test)
   endif()
   # Add libraries required by this plugin
