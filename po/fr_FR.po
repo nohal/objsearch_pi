@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: opencpn\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2016-02-23 16:26-0300\n"
-"PO-Revision-Date: 2026-04-17 22:01\n"
+"PO-Revision-Date: 2026-12-23 19:05\n"
 "Last-Translator: \n"
 "Language-Team: French\n"
 "Language: fr_FR\n"
@@ -866,3 +866,4 @@ msgstr "Importation des données depuis %s."
 #, c-format
 msgid "The files %s does not exist, nothing to import."
 msgstr "Le fichier %s n'existe pas. Rien ne peut être importé."
+
