@@ -737,9 +737,8 @@ void objsearch_pi::ScanCharts(
     int latmax = wxMax(lat1, lat2);
     int lonmin = wxMin(lon1, lon2);
     int lonmax = wxMax(lon1, lon2);
-    // Check if we cross IDL and refuse to run...
-    if ((lonmin < -90 && lonmax > 90)
-        || (lonmin < 0 && lonmax > 0 && 180 + lonmin + lonmax < 180)) {
+    // The shorter way crosses the IDL, refuse to run...
+    if (lonmax - lonmin > 180) {
         wxMessageBox(_("Sorry, I'm stupid and can't cross the IDL, please "
                        "divide your scan in two."));
         return;
