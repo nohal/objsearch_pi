@@ -152,6 +152,7 @@ wxSQLite3::Database* objsearch_pi::initDB()
 int objsearch_pi::QueryDB(wxSQLite3::Database* db, const wxString& sql)
 {
     int ret = -1;
+    wxCriticalSectionLocker lock(m_dbCS);
     try {
         ret = db->ExecuteUpdate(sql);
     } catch (wxSQLite3::Exception& e) {
@@ -220,8 +221,6 @@ objsearch_pi::objsearch_pi(void* ppimgr)
     m_db_thread_running = false;
 
     m_bDBUsable = true;
-
-    m_bWaitForDB = true;
 
     finishing = false;
 
@@ -302,8 +301,6 @@ int objsearch_pi::Init()
         set.Finalize();
     }
 
-    m_bWaitForDB = false;
-
     // Get a pointer to the opencpn display canvas, to use as a parent for the
     // OBJSEARCH dialog
     m_parent_window = GetOCPNCanvasWindow();
@@ -329,8 +326,6 @@ int objsearch_pi::Init()
     m_pObjSearchDialog = new ObjSearchDialogImpl(this, m_parent_window);
 
     m_chartLoading = wxEmptyString;
-
-    m_bWaitForDB = false;
 
     m_boatlat = NAN;
     m_boatlon = NAN;
@@ -510,17 +505,13 @@ void objsearch_pi::SendVectorChartObjectInfo(wxString& chart, wxString& feature,
     long chart_id = GetChartId(chart);
     long feature_id = GetFeatureId(feature);
     if (chart_id == 0) {
-        m_bWaitForDB = true;
         Chart ch = StoreNewChart(chart, scale, nativescale);
         m_chartsInDb[ch.name] = ch;
         chart_id = ch.id.ToLong();
-        m_bWaitForDB = false;
     }
     if (feature_id == 0) {
-        m_bWaitForDB = true;
         feature_id = StoreNewFeature(feature).ToLong();
         m_featuresInDb[feature] = feature_id;
-        m_bWaitForDB = false;
     }
 
     if (chart == m_chartLoading)
@@ -538,6 +529,7 @@ Chart objsearch_pi::StoreNewChart(wxString chart, double scale, int nativescale)
     ch.nativescale = nativescale;
 
     m_chartLoading = std::move(chart);
+    wxCriticalSectionLocker lock(m_dbCS);
     QueryDB(m_db,
         wxString::Format(_T("INSERT INTO chart(chartname, scale, nativescale) ")
                          _T("VALUES ('%s', %f, %i)"),
@@ -550,6 +542,7 @@ wxLongLong objsearch_pi::StoreNewFeature(wxString feature)
 {
     if (!m_bDBUsable)
         return -1;
+    wxCriticalSectionLocker lock(m_dbCS);
     QueryDB(m_db,
         wxString::Format(_T("INSERT INTO feature(featurename) VALUES ('%s')"),
             feature.c_str()));
@@ -572,8 +565,6 @@ void objsearch_pi::StoreNewObject(
     if (lon > 180. || lon < -180. || lat > 90. || lat < -90.)
         return;
 
-    while (m_bWaitForDB)
-        wxMilliSleep(1);
     if (objname.Len() > 1) {
         wxString safe_value = std::move(objname);
         safe_value.Replace(_T("'"), _T("''"));
@@ -581,7 +572,8 @@ void objsearch_pi::StoreNewObject(
             _T("INSERT INTO object(chart_id, feature_id, objname, lat, lon) ")
             _T("VALUES (%ld, %ld, '%s', %f, %f)"),
             chart_id, feature_id, std::move(safe_value), lat, lon);
-        query_queue.push(sql);
+        wxCriticalSectionLocker lock(m_queueCS);
+        query_queue.push(std::move(sql));
     }
 }
 
@@ -1402,8 +1394,9 @@ void* DbThread::Entry()
     while (!TestDestroy()) {
         m_pHandler->QueryDB(_T("BEGIN TRANSACTION"));
         m_bIsWriting = true;
-        while (m_pHandler->HasQueries()) {
-            m_pHandler->QueryDB(m_pHandler->GetQuery());
+        wxString query;
+        while (m_pHandler->GetQuery(query)) {
+            m_pHandler->QueryDB(query);
         }
         m_pHandler->QueryDB(_T("COMMIT TRANSACTION"));
         m_bIsWriting = false;
@@ -1428,14 +1421,15 @@ DbThread::~DbThread()
     m_pHandler->SetDBThreadRunning(false);
 }
 
-wxString objsearch_pi::GetQuery()
+bool objsearch_pi::GetQuery(wxString& query)
 {
-    wxString query = query_queue.front();
+    wxCriticalSectionLocker lock(m_queueCS);
+    if (query_queue.empty())
+        return false;
+    query = std::move(query_queue.front());
     query_queue.pop();
-    return query;
+    return true;
 }
-
-bool objsearch_pi::HasQueries() { return !query_queue.empty(); }
 
 void objsearch_pi::CreateObject(double lat, double lon, wxString& name,
     wxString& feature, wxString& source, long scale, double truescale)

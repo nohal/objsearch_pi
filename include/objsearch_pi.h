@@ -29,6 +29,7 @@
 
 #include <wx/wxprec.h>
 
+#include <atomic>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -106,7 +107,7 @@ protected:
     objsearch_pi* m_pHandler;
 
 private:
-    bool m_bIsWriting;
+    std::atomic<bool> m_bIsWriting;
 };
 
 class SettingsDialogImpl : public SettingsDialog {
@@ -283,8 +284,11 @@ public:
 
 protected:
     int QueryDB(const wxString& sql) { return QueryDB(m_db, sql); }
-    wxString GetQuery();
-    bool HasQueries();
+    /// Take the next query waiting to be executed by the DB thread
+    ///
+    /// \param query Receives the query
+    /// \return false if there is none
+    bool GetQuery(wxString& query);
 
 private:
     void ScanArea(int latmin, int lonmin, int latmax, int lonmax, int scale);
@@ -325,7 +329,7 @@ private:
 
     bool LoadConfig();
     bool SaveConfig();
-    bool m_db_thread_running;
+    std::atomic<bool> m_db_thread_running;
 
     bool m_bCloseOnShow;
     int m_iLimitRange;
@@ -351,8 +355,7 @@ private:
         double lat, double lon);
 
     wxString m_chartLoading;
-    bool m_bDBUsable;
-    bool m_bWaitForDB;
+    std::atomic<bool> m_bDBUsable;
 
     wxSQLite3::Database* initDB();
     void clearDB(wxSQLite3::Database* db);
@@ -377,6 +380,10 @@ private:
     friend class DbThread; // allow it to access our m_pThread
 
     std::queue<wxString> query_queue;
+    wxCriticalSection m_queueCS; // protects query_queue
+    // Held while writing to the database, so that the DB thread can't insert
+    // anything before the ID of a new row is read
+    wxCriticalSection m_dbCS;
 
     DistanceMercatorFunc distMercFunc;
 
