@@ -160,6 +160,26 @@ image::object_search_17.jpeg[]
 
 image::object_search_18.jpeg[]
 
+=== Android
+
+On Android, the icon opens a search page designed for touch screens. Enter a
+part of the name and tap *Search*. Tap one of the results to show it on the
+chart. The results are sorted by the distance from your boat and up to 200 of
+them are shown. *Type* and *Limit range to* narrow the search down.
+
+*Settings...* opens a page to scan charts and import data.
+
+The pages follow the day, dusk or night color scheme of OpenCPN.
+
+* To scan charts, turn on *Scan charts after closing this page*, check the
+area and scales and tap *Save and close*. The area is preset to the part of
+the chart you were looking at. Start with a chart on the screen, OpenCPN does
+not load the scanned charts otherwise.
+* To import a CSV file, connect the device to a computer and copy the file to
+the folder shown on the page. The next time you open the page, you can select
+the file there.
+* *Discard* reverts the changes, *Close* returns to OpenCPN.
+
 == Examples
 
 The first example is already given in the previous section. In that

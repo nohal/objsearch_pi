@@ -29,9 +29,16 @@
 
 #include <wx/wxprec.h>
 
+#include <atomic>
+#include <cmath>
+#include <functional>
 #include <map>
 #include <queue>
+#include <string>
+#include <vector>
 #include <wx/fileconf.h>
+#include <wx/progdlg.h>
+#include <wx/timer.h>
 // #include <wx/thread.h>
 // #include <wx/event.h>
 #include "config.h"
@@ -43,6 +50,10 @@
 #include <cstdint> // ocpn_plugin.h uses uint64_t without including it
 
 #include "ObjSearchDialog.h"
+#ifdef __ANDROID__
+#include "objsearchpages.h"
+#include "webui.h"
+#endif
 
 // Define NAN, which is unavailable on Windows
 #ifdef _MSC_VER
@@ -96,7 +107,7 @@ protected:
     objsearch_pi* m_pHandler;
 
 private:
-    bool m_bIsWriting;
+    std::atomic<bool> m_bIsWriting;
 };
 
 class SettingsDialogImpl : public SettingsDialog {
@@ -122,14 +133,9 @@ public:
     void OnBrowse(wxCommandEvent& event);
     void OnOk(wxCommandEvent& event);
     void OnCancel(wxCommandEvent& event);
-    void CreateObject(double lat, double lon, wxString& name, wxString& feature,
-        wxString& source, long scale, double truescale);
 
 private:
-    static int ProcessCsvLine(void* frm, int cnt, const char** cv);
     objsearch_pi* p_plugin;
-    wxProgressDialog* m_prgdlg;
-    int m_iProcessed;
 };
 
 class ObjSearchDialogImpl : public ObjSearchDialog {
@@ -163,6 +169,11 @@ public:
 
     void SortResults();
 
+    /// Get the description of a feature for the user
+    ///
+    /// \param feature_name Feature name used by the charts
+    static wxString HumanizeFeatureName(const wxString& feature_name);
+
 protected:
     CheckListComboPopup* m_clcPopup;
     void OnSearch(wxCommandEvent& event);
@@ -185,7 +196,6 @@ protected:
     }
 
 private:
-    wxString HumanizeFeatureName(const wxString& feature_name);
     void SaveSettings();
     objsearch_pi* p_plugin;
 };
@@ -239,14 +249,14 @@ public:
 
     double GetLat()
     {
-        if (m_boatlat == NAN || m_boatlon == NAN)
+        if (std::isnan(m_boatlat) || std::isnan(m_boatlon))
             return m_vplat;
         else
             return m_boatlat;
     }
     double GetLon()
     {
-        if (m_boatlat == NAN || m_boatlon == NAN)
+        if (std::isnan(m_boatlat) || std::isnan(m_boatlon))
             return m_vplon;
         else
             return m_boatlon;
@@ -255,18 +265,71 @@ public:
     void SetDBThreadRunning(bool state) { m_db_thread_running = state; }
     bool IsDBThreadRunning() { return m_db_thread_running; }
 
-    void ScanArea(int latmin, int lonmin, int latmax, int lonmax, int scale);
+    /// Scan the charts in an area for objects
+    ///
+    /// \param lat1 Latitude of one corner of the area
+    /// \param lon1 Longitude of one corner of the area
+    /// \param lat2 Latitude of the opposite corner
+    /// \param lon2 Longitude of the opposite corner
+    /// \param scales Chart scales to scan at
+    void ScanCharts(
+        int lat1, int lon1, int lat2, int lon2, const std::vector<int>& scales);
     void StopScan() { finishing = true; };
+
+    /// Import objects from a CSV file, see README.md for the format
+    ///
+    /// \param path The file
+    /// \param parent Parent window of the progress dialog
+    void ImportCSV(const wxString& path, wxWindow* parent);
 
 protected:
     int QueryDB(const wxString& sql) { return QueryDB(m_db, sql); }
-    wxString GetQuery();
-    bool HasQueries();
+    /// Take the next query waiting to be executed by the DB thread
+    ///
+    /// \param query Receives the query
+    /// \return false if there is none
+    bool GetQuery(wxString& query);
 
 private:
+    void ScanArea(int latmin, int lonmin, int latmax, int lonmax, int scale);
+    void CreateObject(double lat, double lon, wxString& name, wxString& feature,
+        wxString& source, long scale, double truescale);
+    static int ProcessCsvLine(void* plugin, int cnt, const char** cv);
+
+    /// Shown while importing
+    wxProgressDialog* m_prgdlg;
+    int m_iProcessed;
+
+#ifdef __ANDROID__
+    /// Do something after the page is closed. Replaces what was to be done
+    /// before.
+    ///
+    /// \param action What to do
+    void RunAfterPage(std::function<void()> action);
+
+    /// Do what was requested on the configuration page
+    ///
+    /// \param values The values saved
+    void RunSettingsRequest(const std::string& values);
+
+    /// Show the touch friendly search page
+    ///
+    /// \return false if not possible
+    bool OpenSearchPage();
+
+    /// Touch friendly search or configuration page
+    webui::Page m_page;
+    /// The last search
+    objsearch_pages::SearchRequest m_search;
+    /// What to do after the page is closed, empty if nothing
+    std::function<void()> m_after_page;
+    /// Waits for the page to be closed
+    wxTimer m_page_timer;
+#endif
+
     bool LoadConfig();
     bool SaveConfig();
-    bool m_db_thread_running;
+    std::atomic<bool> m_db_thread_running;
 
     bool m_bCloseOnShow;
     int m_iLimitRange;
@@ -292,8 +355,7 @@ private:
         double lat, double lon);
 
     wxString m_chartLoading;
-    bool m_bDBUsable;
-    bool m_bWaitForDB;
+    std::atomic<bool> m_bDBUsable;
 
     wxSQLite3::Database* initDB();
     void clearDB(wxSQLite3::Database* db);
@@ -318,6 +380,10 @@ private:
     friend class DbThread; // allow it to access our m_pThread
 
     std::queue<wxString> query_queue;
+    wxCriticalSection m_queueCS; // protects query_queue
+    // Held while writing to the database, so that the DB thread can't insert
+    // anything before the ID of a new row is read
+    wxCriticalSection m_dbCS;
 
     DistanceMercatorFunc distMercFunc;
 
