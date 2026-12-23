@@ -29,6 +29,7 @@
 
 #include <wx/wxprec.h>
 
+#include <cmath>
 #include <map>
 #include <queue>
 #include <string>
@@ -241,14 +242,14 @@ public:
 
     double GetLat()
     {
-        if (m_boatlat == NAN || m_boatlon == NAN)
+        if (std::isnan(m_boatlat) || std::isnan(m_boatlon))
             return m_vplat;
         else
             return m_boatlat;
     }
     double GetLon()
     {
-        if (m_boatlat == NAN || m_boatlon == NAN)
+        if (std::isnan(m_boatlat) || std::isnan(m_boatlon))
             return m_vplon;
         else
             return m_boatlon;

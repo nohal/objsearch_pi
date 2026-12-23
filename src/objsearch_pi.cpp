@@ -502,6 +502,7 @@ void objsearch_pi::SendVectorChartObjectInfo(wxString& chart, wxString& feature,
         m_bWaitForDB = true;
         Chart ch = StoreNewChart(chart, scale, nativescale);
         m_chartsInDb[ch.name] = ch;
+        chart_id = ch.id.ToLong();
         m_bWaitForDB = false;
     }
     if (feature_id == 0) {
