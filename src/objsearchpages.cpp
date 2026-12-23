@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  ******************************************************************************/
 
-#include "objsearchwebconfig.h"
+#include "objsearchpages.h"
 
 #include <cmath>
 #include <memory>
@@ -13,7 +13,7 @@
 #include <wx/intl.h>
 #include <wx/log.h>
 
-namespace objsearch_webconfig {
+namespace objsearch_pages {
 
 namespace {
 
@@ -140,7 +140,7 @@ bool ParseValues(const std::string& values, Request& request)
 
 const char* const kSearchJs = R"js('use strict';
 (() => {
-  const W = webconfig;
+  const W = webui;
   const el = W.el;
   const t = (s) => W.data.strings[s];
   let input, results, run = 0;
@@ -357,4 +357,4 @@ std::string FindObjects(
     return Write(reply);
 }
 
-} // namespace objsearch_webconfig
+} // namespace objsearch_pages

@@ -94,23 +94,23 @@ macro(add_plugin_libraries)
   if(QT_ANDROID)
     add_subdirectory(opencpn-libs/jsoncpp)
     target_link_libraries(${PACKAGE_NAME} ocpn::jsoncpp)
-    add_subdirectory(opencpn-libs/webconfig)
-    target_link_libraries(${PACKAGE_NAME} ocpn::webconfig)
+    add_subdirectory(opencpn-libs/webui)
+    target_link_libraries(${PACKAGE_NAME} ocpn::webui)
     target_sources(
-      ${PACKAGE_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/include/objsearchwebconfig.h
-                              ${CMAKE_SOURCE_DIR}/src/objsearchwebconfig.cpp)
+      ${PACKAGE_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/include/objsearchpages.h
+                              ${CMAKE_SOURCE_DIR}/src/objsearchpages.cpp)
   elseif(WITH_TESTS)
     enable_testing()
     add_subdirectory(opencpn-libs/jsoncpp)
-    add_subdirectory(opencpn-libs/webconfig)
+    add_subdirectory(opencpn-libs/webui)
     add_executable(
-      webconfig_test
-      tests/webconfig_test.cpp src/objsearchwebconfig.cpp
+      pages_test
+      tests/pages_test.cpp src/objsearchpages.cpp
       wxsqlite3-5.0.2/src/wxsqlite3.cpp
       sqlite3mc-2.6.1-sqlite-3.54.0-amalgamation/sqlite3mc_amalgamation.c)
-    target_link_libraries(webconfig_test ocpn::jsoncpp ocpn::webconfig
+    target_link_libraries(pages_test ocpn::jsoncpp ocpn::webui
                           ${wxWidgets_LIBRARIES})
-    add_test(NAME webconfig COMMAND webconfig_test)
+    add_test(NAME pages COMMAND pages_test)
   endif()
   # Add libraries required by this plugin
   if(WIN32)

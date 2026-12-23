@@ -250,10 +250,10 @@ int objsearch_pi::Init()
     AddLocaleCatalog(_T ( "opencpn-objsearch_pi" ));
 
 #ifdef __ANDROID__
-    m_webconfig_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+    m_page_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
         // OpenCPN keeps running below the page
         if (QGuiApplication::applicationState() == Qt::ApplicationActive) {
-            m_webconfig_timer.Stop();
+            m_page_timer.Stop();
             const auto action = std::move(m_after_page);
             m_after_page = nullptr;
             if (action)
@@ -347,9 +347,9 @@ bool objsearch_pi::DeInit()
 {
     finishing = true;
 #ifdef __ANDROID__
-    m_webconfig_timer.Stop();
-    m_webconfig.Stop();
-    m_webconfig.DeletePendingEvents();
+    m_page_timer.Stop();
+    m_page.Stop();
+    m_page.DeletePendingEvents();
 #endif
     if (m_pObjSearchDialog) {
         m_pObjSearchDialog->Close();
@@ -1504,12 +1504,12 @@ void objsearch_pi::ImportCSV(const wxString& path, wxWindow* parent)
 void objsearch_pi::RunAfterPage(std::function<void()> action)
 {
     m_after_page = std::move(action);
-    m_webconfig_timer.Start(200);
+    m_page_timer.Start(200);
 }
 
 bool objsearch_pi::OpenSearchPage()
 {
-    std::vector<objsearch_webconfig::FeatureType> types;
+    std::vector<objsearch_pages::FeatureType> types;
     for (const auto& feature : m_featuresInDb) {
         types.push_back({ feature.first,
             ObjSearchDialogImpl::HumanizeFeatureName(feature.first) });
@@ -1517,13 +1517,13 @@ bool objsearch_pi::OpenSearchPage()
     m_search.range = m_iLimitRange;
     const double lat = GetLat();
     const double lon = GetLon();
-    return m_webconfig.Open(
-        objsearch_webconfig::BuildSearchForm(m_search, types,
+    return m_page.Open(
+        objsearch_pages::BuildSearchForm(m_search, types,
             getUsrDistanceUnit_Plugin(-1), toUsrDistance_Plugin(1., -1)),
-        objsearch_webconfig::kSearchJs,
+        objsearch_pages::kSearchJs,
         [this](const std::string& values) {
-            objsearch_webconfig::SearchRequest search;
-            if (!objsearch_webconfig::ParseSearch(values, search))
+            objsearch_pages::SearchRequest search;
+            if (!objsearch_pages::ParseSearch(values, search))
                 return;
             m_search = search;
             m_iLimitRange = search.range;
@@ -1540,14 +1540,14 @@ bool objsearch_pi::OpenSearchPage()
         },
         // SQLite serializes the access from several threads
         [this, lat, lon](const std::string& query) {
-            return objsearch_webconfig::FindObjects(*m_db, query, lat, lon);
+            return objsearch_pages::FindObjects(*m_db, query, lat, lon);
         });
 }
 
-void objsearch_pi::RunWebConfigRequest(const std::string& values)
+void objsearch_pi::RunSettingsRequest(const std::string& values)
 {
-    objsearch_webconfig::Request request;
-    if (!objsearch_webconfig::ParseValues(values, request)) {
+    objsearch_pages::Request request;
+    if (!objsearch_pages::ParseValues(values, request)) {
         return;
     }
     if (!request.import_file.IsEmpty()) {
@@ -1580,7 +1580,7 @@ void objsearch_pi::ShowPreferencesDialog(wxWindow* parent)
 {
 #ifdef __ANDROID__
     // Preset the visible area
-    objsearch_webconfig::Request area;
+    objsearch_pages::Request area;
     area.from_lat = wxMax(-80, floor(vplat_min));
     area.from_lon = wxMax(-180, floor(vplon_min));
     area.to_lat = wxMin(80, ceil(vplat_max));
@@ -1589,9 +1589,9 @@ void objsearch_pi::ShowPreferencesDialog(wxWindow* parent)
     wxArrayString files;
     wxDir::GetAllFiles(dir, &files, "*.csv", wxDIR_FILES);
     // The page may be saved several times, only the last request counts
-    if (m_webconfig.Open(objsearch_webconfig::BuildForm(area, files, dir), "",
+    if (m_page.Open(objsearch_pages::BuildForm(area, files, dir), "",
             [this](const std::string& values) {
-                RunAfterPage([this, values]() { RunWebConfigRequest(values); });
+                RunAfterPage([this, values]() { RunSettingsRequest(values); });
             })) {
         return;
     }

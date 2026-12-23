@@ -13,10 +13,10 @@
 
 #include <json/json.h>
 
-#include "objsearchwebconfig.h"
-#include "webconfig.h"
+#include "objsearchpages.h"
+#include "webui.h"
 
-using namespace objsearch_webconfig;
+using namespace objsearch_pages;
 
 static Json::Value Parse(const std::string& s)
 {
@@ -119,10 +119,10 @@ int main(int argc, char** argv)
         "(1, 2, 'Buoy rock', 11, 20), (1, 3, 'BUOY north', 12, 20)"));
     TestSearch(db);
 
-    // webconfig_test serve: show the search page in a desktop browser
+    // pages_test serve: show the search page in a desktop browser
     if (argc > 1) {
         SearchRequest s;
-        webconfig::WebConfig page;
+        webui::Page page;
         const std::string url = page.Start(
             BuildSearchForm(s,
                 { { "BOYLAT", "Buoy, lateral" }, { "BOYCAR", "Buoy, cardinal" },

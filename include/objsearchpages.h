@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  ******************************************************************************/
 
-#ifndef _OBJSEARCHWEBCONFIG_H_
-#define _OBJSEARCHWEBCONFIG_H_
+#ifndef _OBJSEARCHPAGES_H_
+#define _OBJSEARCHPAGES_H_
 
 #include <string>
 #include <vector>
@@ -14,8 +14,8 @@
 #include <wx/wxsqlite3.h>
 
 /// Touch friendly search and configuration pages used on Android, see
-/// opencpn-libs/webconfig/README.md
-namespace objsearch_webconfig {
+/// opencpn-libs/webui/README.md
+namespace objsearch_pages {
 
 /// What the user asked for on the page
 struct Request {
@@ -106,6 +106,6 @@ bool ParseSearch(const std::string& values, SearchRequest& search);
 std::string FindObjects(
     wxSQLite3::Database& db, const std::string& query, double lat, double lon);
 
-} // namespace objsearch_webconfig
+} // namespace objsearch_pages
 
-#endif // _OBJSEARCHWEBCONFIG_H_
+#endif // _OBJSEARCHPAGES_H_

@@ -4,5 +4,5 @@ src/ObjSearchDialog.cpp
 src/ObjSearchDialog.h
 src/objsearch_pi.cpp
 src/objsearch_pi.h
-src/objsearchwebconfig.cpp
-opencpn-libs/webconfig/webconfig.cpp
+src/objsearchpages.cpp
+opencpn-libs/webui/webui.cpp

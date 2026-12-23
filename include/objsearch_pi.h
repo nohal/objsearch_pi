@@ -51,8 +51,8 @@
 
 #include "ObjSearchDialog.h"
 #ifdef __ANDROID__
-#include "objsearchwebconfig.h"
-#include "webconfig.h"
+#include "objsearchpages.h"
+#include "webui.h"
 #endif
 
 // Define NAN, which is unavailable on Windows
@@ -310,7 +310,7 @@ private:
     /// Do what was requested on the configuration page
     ///
     /// \param values The values saved
-    void RunWebConfigRequest(const std::string& values);
+    void RunSettingsRequest(const std::string& values);
 
     /// Show the touch friendly search page
     ///
@@ -318,13 +318,13 @@ private:
     bool OpenSearchPage();
 
     /// Touch friendly search or configuration page
-    webconfig::WebConfig m_webconfig;
+    webui::Page m_page;
     /// The last search
-    objsearch_webconfig::SearchRequest m_search;
+    objsearch_pages::SearchRequest m_search;
     /// What to do after the page is closed, empty if nothing
     std::function<void()> m_after_page;
     /// Waits for the page to be closed
-    wxTimer m_webconfig_timer;
+    wxTimer m_page_timer;
 #endif
 
     bool LoadConfig();
