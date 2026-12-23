@@ -31,7 +31,11 @@
 
 #include <map>
 #include <queue>
+#include <string>
+#include <vector>
 #include <wx/fileconf.h>
+#include <wx/progdlg.h>
+#include <wx/timer.h>
 // #include <wx/thread.h>
 // #include <wx/event.h>
 #include "config.h"
@@ -43,6 +47,9 @@
 #include <cstdint> // ocpn_plugin.h uses uint64_t without including it
 
 #include "ObjSearchDialog.h"
+#ifdef __ANDROID__
+#include "webconfig.h"
+#endif
 
 // Define NAN, which is unavailable on Windows
 #ifdef _MSC_VER
@@ -122,14 +129,9 @@ public:
     void OnBrowse(wxCommandEvent& event);
     void OnOk(wxCommandEvent& event);
     void OnCancel(wxCommandEvent& event);
-    void CreateObject(double lat, double lon, wxString& name, wxString& feature,
-        wxString& source, long scale, double truescale);
 
 private:
-    static int ProcessCsvLine(void* frm, int cnt, const char** cv);
     objsearch_pi* p_plugin;
-    wxProgressDialog* m_prgdlg;
-    int m_iProcessed;
 };
 
 class ObjSearchDialogImpl : public ObjSearchDialog {
@@ -255,8 +257,22 @@ public:
     void SetDBThreadRunning(bool state) { m_db_thread_running = state; }
     bool IsDBThreadRunning() { return m_db_thread_running; }
 
-    void ScanArea(int latmin, int lonmin, int latmax, int lonmax, int scale);
+    /// Scan the charts in an area for objects
+    ///
+    /// \param lat1 Latitude of one corner of the area
+    /// \param lon1 Longitude of one corner of the area
+    /// \param lat2 Latitude of the opposite corner
+    /// \param lon2 Longitude of the opposite corner
+    /// \param scales Chart scales to scan at
+    void ScanCharts(
+        int lat1, int lon1, int lat2, int lon2, const std::vector<int>& scales);
     void StopScan() { finishing = true; };
+
+    /// Import objects from a CSV file, see README.md for the format
+    ///
+    /// \param path The file
+    /// \param parent Parent window of the progress dialog
+    void ImportCSV(const wxString& path, wxWindow* parent);
 
 protected:
     int QueryDB(const wxString& sql) { return QueryDB(m_db, sql); }
@@ -264,6 +280,28 @@ protected:
     bool HasQueries();
 
 private:
+    void ScanArea(int latmin, int lonmin, int latmax, int lonmax, int scale);
+    void CreateObject(double lat, double lon, wxString& name, wxString& feature,
+        wxString& source, long scale, double truescale);
+    static int ProcessCsvLine(void* plugin, int cnt, const char** cv);
+
+    /// Shown while importing
+    wxProgressDialog* m_prgdlg;
+    int m_iProcessed;
+
+#ifdef __ANDROID__
+    /// Do what was requested on the configuration page. Waits until the page is
+    /// closed.
+    void RunWebConfigRequest();
+
+    /// Touch friendly configuration page
+    webconfig::WebConfig m_webconfig;
+    /// Values saved last on the page and not processed yet, empty if none
+    std::string m_webconfig_values;
+    /// Waits for the page to be closed
+    wxTimer m_webconfig_timer;
+#endif
+
     bool LoadConfig();
     bool SaveConfig();
     bool m_db_thread_running;

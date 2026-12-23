@@ -39,6 +39,11 @@
 #include <iostream>
 
 #include "objsearch_pi.h"
+#ifdef __ANDROID__
+#include "objsearchwebconfig.h"
+#include <QtGui/QGuiApplication>
+#include <wx/dir.h>
+#endif
 
 // SQLite user functions
 
@@ -203,6 +208,8 @@ void objsearch_pi::clearDB(wxSQLite3::Database* db)
 
 objsearch_pi::objsearch_pi(void* ppimgr)
     : opencpn_plugin_116(ppimgr)
+    , m_prgdlg(nullptr)
+    , m_iProcessed(0)
     , m_pconfig(nullptr)
     , m_parent_window(nullptr)
     , m_pObjSearchDialog(nullptr)
@@ -243,6 +250,11 @@ objsearch_pi::~objsearch_pi() { }
 int objsearch_pi::Init()
 {
     AddLocaleCatalog(_T ( "opencpn-objsearch_pi" ));
+
+#ifdef __ANDROID__
+    m_webconfig_timer.Bind(
+        wxEVT_TIMER, [this](wxTimerEvent&) { RunWebConfigRequest(); });
+#endif
 
     ::wxDisplaySize(&m_display_width, &m_display_height);
 
@@ -332,6 +344,11 @@ int objsearch_pi::Init()
 bool objsearch_pi::DeInit()
 {
     finishing = true;
+#ifdef __ANDROID__
+    m_webconfig_timer.Stop();
+    m_webconfig.Stop();
+    m_webconfig.DeletePendingEvents();
+#endif
     if (m_pObjSearchDialog) {
         m_pObjSearchDialog->Close();
         delete m_pObjSearchDialog;
@@ -699,7 +716,26 @@ void objsearch_pi::ScanArea(
         lon = lonmin;
         lat += lat_step;
     }
+}
 
+void objsearch_pi::ScanCharts(
+    int lat1, int lon1, int lat2, int lon2, const std::vector<int>& scales)
+{
+    int latmin = wxMin(lat1, lat2);
+    int latmax = wxMax(lat1, lat2);
+    int lonmin = wxMin(lon1, lon2);
+    int lonmax = wxMax(lon1, lon2);
+    // Check if we cross IDL and refuse to run...
+    if ((lonmin < -90 && lonmax > 90)
+        || (lonmin < 0 && lonmax > 0 && 180 + lonmin + lonmax < 180)) {
+        wxMessageBox(_("Sorry, I'm stupid and can't cross the IDL, please "
+                       "divide your scan in two."));
+        return;
+    }
+    // Still set if the settings were cancelled without a scan running
+    finishing = false;
+    for (int scale : scales)
+        ScanArea(latmin, lonmin, latmax, lonmax, scale);
     finishing = false;
 }
 
@@ -1390,55 +1426,18 @@ wxString objsearch_pi::GetQuery()
 
 bool objsearch_pi::HasQueries() { return !query_queue.empty(); }
 
-void objsearch_pi::ShowPreferencesDialog(wxWindow* parent)
-{
-    SettingsDialogImpl* settingsdlg = new SettingsDialogImpl(this, parent);
-#if __WXOSX__
-    settingsdlg->Show();
-#else
-    settingsdlg->ShowModal();
-#endif
-}
-
-SettingsDialogImpl::SettingsDialogImpl(objsearch_pi* plugin, wxWindow* parent,
-    wxWindowID id, const wxString& title, const wxPoint& pos,
-    const wxSize& size, long style)
-    : SettingsDialog(parent, id, title, pos, size, style)
-{
-    p_plugin = plugin;
-    m_prgdlg = NULL;
-    m_iProcessed = 0;
-    m_spFromLat->SetValue(0);
-    m_spFromLon->SetValue(0);
-    m_spToLat->SetValue(0);
-    m_spToLon->SetValue(0);
-}
-
-SettingsDialogImpl::~SettingsDialogImpl() { }
-
-void SettingsDialogImpl::OnBrowse(wxCommandEvent& event)
-{
-    wxFileDialog dlg(this, _T("Import data"), wxEmptyString, wxEmptyString,
-        _("CSV files (*.csv)|*.csv|All files (*.*)|*.*"));
-    if (dlg.ShowModal() == wxID_OK) {
-        m_tPath->SetValue(dlg.GetPath());
-    }
-}
-
-void SettingsDialogImpl::CreateObject(double lat, double lon, wxString& name,
+void objsearch_pi::CreateObject(double lat, double lon, wxString& name,
     wxString& feature, wxString& source, long scale, double truescale)
 {
     m_iProcessed++;
-    p_plugin->SendVectorChartObjectInfo(
+    SendVectorChartObjectInfo(
         source, feature, name, lat, lon, truescale, (int)scale);
     if (m_iProcessed % 10 == 0)
         m_prgdlg->Update(m_iProcessed);
 }
 
-int SettingsDialogImpl::ProcessCsvLine(void* frm, int cnt, const char** cv)
+int objsearch_pi::ProcessCsvLine(void* plugin, int cnt, const char** cv)
 {
-    SettingsDialogImpl* p_frm = (SettingsDialogImpl*)frm;
-
     if (cnt < 5)
         return 0; // At least Lat, Lon, Object name, Feature name and "Source"
                   // name are needed
@@ -1466,76 +1465,147 @@ int SettingsDialogImpl::ProcessCsvLine(void* frm, int cnt, const char** cv)
     if (lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0
         && name != wxEmptyString && feature != wxEmptyString
         && source != wxEmptyString) {
-        p_frm->CreateObject(lat, lon, name, feature, source, scale, truescale);
+        static_cast<objsearch_pi*>(plugin)->CreateObject(
+            lat, lon, name, feature, source, scale, truescale);
     }
     return 0;
+}
+
+void objsearch_pi::ImportCSV(const wxString& path, wxWindow* parent)
+{
+    FILE* fp = wxFileExists(path) ? fopen(path.mb_str(), "r") : nullptr;
+    if (!fp) {
+        wxMessageBox(wxString::Format(
+            _("The files %s does not exist, nothing to import."),
+            path.c_str()));
+        return;
+    }
+    std::ifstream inFile(path.mb_str());
+    int linecount = std::count(std::istreambuf_iterator<char>(inFile),
+        std::istreambuf_iterator<char>(), '\n');
+    m_iProcessed = 0;
+    m_prgdlg = new wxProgressDialog(_("Import progress..."),
+        wxString::Format(_("Importing data from %s."), path.c_str()), linecount,
+        parent);
+    m_prgdlg->Show();
+    csv_parse(fp, ProcessCsvLine, this);
+    fclose(fp);
+    m_prgdlg->Close();
+    delete m_prgdlg;
+    m_prgdlg = nullptr;
+}
+
+#ifdef __ANDROID__
+void objsearch_pi::RunWebConfigRequest()
+{
+    // OpenCPN keeps running below the page
+    if (QGuiApplication::applicationState() != Qt::ApplicationActive) {
+        m_webconfig_timer.StartOnce(500);
+        return;
+    }
+    objsearch_webconfig::Request request;
+    const std::string values = std::move(m_webconfig_values);
+    m_webconfig_values.clear();
+    if (values.empty() || !objsearch_webconfig::ParseValues(values, request)) {
+        return;
+    }
+    if (!request.import_file.IsEmpty()) {
+        ImportCSV(request.import_file, m_parent_window);
+    }
+    if (request.scan) {
+        // Not a wxProgressDialog, wxQt disables its Cancel button together with
+        // the parent window
+        wxDialog dlg(m_parent_window, wxID_ANY, _("Object Search"));
+        wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
+        sizer->Add(new wxStaticText(&dlg, wxID_ANY, _("Scan charts")), 0,
+            wxALL | wxALIGN_CENTER_HORIZONTAL, 20);
+        sizer->Add(new wxButton(&dlg, wxID_CANCEL, _("Cancel")), 0,
+            wxALL | wxALIGN_CENTER_HORIZONTAL, 20);
+        dlg.SetSizerAndFit(sizer);
+        dlg.Centre();
+        dlg.Bind(
+            wxEVT_BUTTON, [this](wxCommandEvent&) { StopScan(); }, wxID_CANCEL);
+        dlg.CallAfter([&]() {
+            ScanCharts(request.from_lat, request.from_lon, request.to_lat,
+                request.to_lon, request.scales);
+            dlg.EndModal(wxID_OK);
+        });
+        dlg.ShowModal();
+    }
+}
+#endif
+
+void objsearch_pi::ShowPreferencesDialog(wxWindow* parent)
+{
+#ifdef __ANDROID__
+    // Preset the visible area
+    objsearch_webconfig::Request area;
+    area.from_lat = wxMax(-80, floor(vplat_min));
+    area.from_lon = wxMax(-180, floor(vplon_min));
+    area.to_lat = wxMin(80, ceil(vplat_max));
+    area.to_lon = wxMin(180, ceil(vplon_max));
+    const wxString dir = *GetpPrivateApplicationDataLocation();
+    wxArrayString files;
+    wxDir::GetAllFiles(dir, &files, "*.csv", wxDIR_FILES);
+    // The page may be saved several times, only the last request counts
+    if (m_webconfig.Open(objsearch_webconfig::BuildForm(area, files, dir), "",
+            [this](const std::string& values) {
+                m_webconfig_values = values;
+                m_webconfig_timer.StartOnce(500);
+            })) {
+        return;
+    }
+#endif
+    SettingsDialogImpl* settingsdlg = new SettingsDialogImpl(this, parent);
+#if __WXOSX__
+    settingsdlg->Show();
+#else
+    settingsdlg->ShowModal();
+#endif
+}
+
+SettingsDialogImpl::SettingsDialogImpl(objsearch_pi* plugin, wxWindow* parent,
+    wxWindowID id, const wxString& title, const wxPoint& pos,
+    const wxSize& size, long style)
+    : SettingsDialog(parent, id, title, pos, size, style)
+{
+    p_plugin = plugin;
+    m_spFromLat->SetValue(0);
+    m_spFromLon->SetValue(0);
+    m_spToLat->SetValue(0);
+    m_spToLon->SetValue(0);
+}
+
+SettingsDialogImpl::~SettingsDialogImpl() { }
+
+void SettingsDialogImpl::OnBrowse(wxCommandEvent& event)
+{
+    wxFileDialog dlg(this, _T("Import data"), wxEmptyString, wxEmptyString,
+        _("CSV files (*.csv)|*.csv|All files (*.*)|*.*"));
+    if (dlg.ShowModal() == wxID_OK) {
+        m_tPath->SetValue(dlg.GetPath());
+    }
 }
 
 void SettingsDialogImpl::OnOk(wxCommandEvent& event)
 {
     this->m_sdbSizerBtns->GetAffirmativeButton()->Disable();
-    bool can_scan = true;
     if (m_tPath->GetValue() == wxEmptyString) {
-        int latmin = wxMin(m_spFromLat->GetValue(), m_spToLat->GetValue());
-        int latmax = wxMax(m_spFromLat->GetValue(), m_spToLat->GetValue());
-        int lonmin = wxMin(m_spFromLon->GetValue(), m_spToLon->GetValue());
-        int lonmax = wxMax(m_spFromLon->GetValue(), m_spToLon->GetValue());
-        // Check if we cross IDL and refuse to run...
-        if ((lonmin < -90 && lonmax > 90)
-            || (lonmin < 0 && lonmax > 0 && 180 + lonmin + lonmax < 180)) {
-            wxMessageBox(_("Sorry, I'm stupid and can't cross the IDL, please "
-                           "divide your scan in two."));
-            can_scan = false;
-        }
-        //        this->Hide();
-        if (can_scan && m_cb5000000->GetValue())
-            p_plugin->ScanArea(latmin, lonmin, latmax, lonmax, 5000000);
-        if (can_scan && m_cb1000000->GetValue())
-            p_plugin->ScanArea(latmin, lonmin, latmax, lonmax, 1000000);
-        if (can_scan && m_cb200000->GetValue())
-            p_plugin->ScanArea(latmin, lonmin, latmax, lonmax, 200000);
-        if (can_scan && m_cb20000->GetValue())
-            p_plugin->ScanArea(latmin, lonmin, latmax, lonmax, 20000);
-        this->Close();
+        std::vector<int> scales;
+        if (m_cb5000000->GetValue())
+            scales.push_back(5000000);
+        if (m_cb1000000->GetValue())
+            scales.push_back(1000000);
+        if (m_cb200000->GetValue())
+            scales.push_back(200000);
+        if (m_cb20000->GetValue())
+            scales.push_back(20000);
+        p_plugin->ScanCharts(m_spFromLat->GetValue(), m_spFromLon->GetValue(),
+            m_spToLat->GetValue(), m_spToLon->GetValue(), scales);
     } else {
-        if (wxFileExists(m_tPath->GetValue())) {
-            std::ifstream inFile(m_tPath->GetValue().mb_str());
-            int linecount = std::count(std::istreambuf_iterator<char>(inFile),
-                std::istreambuf_iterator<char>(), '\n');
-            m_prgdlg = new wxProgressDialog(_("Import progress..."),
-                wxString::Format(
-                    _("Importing data from %s."), m_tPath->GetValue().c_str()),
-                linecount, this);
-            m_prgdlg->Show();
-
-            FILE* fp;
-            if (NULL == (fp = fopen(m_tPath->GetValue().mb_str(), "r"))) {
-                fprintf(stderr, "Cannot open input file sales.csv\n");
-                return;
-            }
-            switch (csv_parse(fp, ProcessCsvLine, this)) {
-            case E_LINE_TOO_WIDE:
-                // fprintf(stderr,"Error parsing csv: line too wide.\n");
-                break;
-            case E_QUOTED_STRING:
-                // fprintf(stderr,"Error parsing csv: ill-formatted quoted
-                // string.\n");
-                break;
-            }
-
-            fclose(fp);
-
-            m_prgdlg->Close();
-            delete m_prgdlg;
-            m_iProcessed = 0;
-            m_prgdlg = NULL;
-        } else {
-            wxMessageBox(wxString::Format(
-                _("The files %s does not exist, nothing to import."),
-                m_tPath->GetValue().c_str()));
-        }
-        this->Close();
+        p_plugin->ImportCSV(m_tPath->GetValue(), this);
     }
+    this->Close();
 }
 
 void SettingsDialogImpl::OnCancel(wxCommandEvent& event)

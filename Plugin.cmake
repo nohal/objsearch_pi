@@ -91,6 +91,22 @@ macro(late_init)
 endmacro()
 
 macro(add_plugin_libraries)
+  if(QT_ANDROID)
+    add_subdirectory(opencpn-libs/jsoncpp)
+    target_link_libraries(${PACKAGE_NAME} ocpn::jsoncpp)
+    add_subdirectory(opencpn-libs/webconfig)
+    target_link_libraries(${PACKAGE_NAME} ocpn::webconfig)
+    target_sources(
+      ${PACKAGE_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/include/objsearchwebconfig.h
+                              ${CMAKE_SOURCE_DIR}/src/objsearchwebconfig.cpp)
+  elseif(WITH_TESTS)
+    enable_testing()
+    add_subdirectory(opencpn-libs/jsoncpp)
+    add_executable(webconfig_test tests/webconfig_test.cpp
+                                  src/objsearchwebconfig.cpp)
+    target_link_libraries(webconfig_test ocpn::jsoncpp ${wxWidgets_LIBRARIES})
+    add_test(NAME webconfig COMMAND webconfig_test)
+  endif()
   # Add libraries required by this plugin
   if(WIN32)
     # add_subdirectory("${CMAKE_SOURCE_DIR}/opencpn-libs/WindowsHeaders")
