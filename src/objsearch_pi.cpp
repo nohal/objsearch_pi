@@ -488,6 +488,9 @@ bool objsearch_pi::SaveConfig()
 
 void objsearch_pi::SetColorScheme(PI_ColorScheme cs)
 {
+#ifdef __ANDROID__
+    m_page.SetColorScheme(cs);
+#endif
     DimeWindow(m_pObjSearchDialog);
 }
 

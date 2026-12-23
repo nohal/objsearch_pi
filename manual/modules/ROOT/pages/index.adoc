@@ -169,6 +169,8 @@ them are shown. *Type* and *Limit range to* narrow the search down.
 
 *Settings...* opens a page to scan charts and import data.
 
+The pages follow the day, dusk or night color scheme of OpenCPN.
+
 * To scan charts, turn on *Scan charts after closing this page*, check the
 area and scales and tap *Save and close*. The area is preset to the part of
 the chart you were looking at. Start with a chart on the screen, OpenCPN does
