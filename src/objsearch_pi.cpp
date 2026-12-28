@@ -473,6 +473,7 @@ bool objsearch_pi::LoadConfig()
     pConf->Read(_T("DialogWidth"), &width, -1);
     pConf->Read(_T("DialogHeight"), &height, -1);
     m_dialog_size = wxSize(width, height);
+    pConf->Read(_T("ColumnWidths"), &m_column_widths, wxEmptyString);
     return true;
 }
 
@@ -491,6 +492,8 @@ bool objsearch_pi::SaveConfig()
         pConf->Write(_T("DialogWidth"), m_dialog_size.GetWidth());
         pConf->Write(_T("DialogHeight"), m_dialog_size.GetHeight());
     }
+    if (!m_column_widths.IsEmpty())
+        pConf->Write(_T("ColumnWidths"), m_column_widths);
 
     return true;
 }
@@ -754,6 +757,10 @@ void objsearch_pi::ScanCharts(
     finishing = false;
 }
 
+/// Default widths of the result columns, column 5 is always hidden
+static const std::vector<int> kDefaultColumnWidths
+    = { 80, 300, 80, 80, 80, 0, 80, 80 };
+
 ObjSearchDialogImpl::ObjSearchDialogImpl(objsearch_pi* plugin, wxWindow* parent,
     wxWindowID id, const wxString& title, const wxPoint& pos,
     const wxSize& size, long style)
@@ -778,6 +785,18 @@ ObjSearchDialogImpl::ObjSearchDialogImpl(objsearch_pi* plugin, wxWindow* parent,
         saved_size.IncTo(GetMinSize());
         SetSize(saved_size);
         Centre(wxBOTH);
+    }
+
+    // Restore the column widths from the last session, the columns are
+    // created with the results
+    m_column_widths = kDefaultColumnWidths;
+    wxArrayString widths = wxSplit(p_plugin->GetColumnWidths(), ',');
+    if (widths.GetCount() == m_column_widths.size()) {
+        for (size_t i = 0; i < widths.GetCount(); i++) {
+            long width;
+            if (widths[i].ToLong(&width) && width > 0 && width < 10000)
+                m_column_widths[i] = width;
+        }
     }
 }
 
@@ -817,36 +836,37 @@ void ObjSearchDialogImpl::OnSearch(wxCommandEvent& event)
 
 void ObjSearchDialogImpl::ClearObjects()
 {
+    StoreColumnWidths();
     m_listCtrlResults->ClearAll();
     wxListItem col0;
     col0.SetId(0);
     col0.SetText(_("Type"));
-    col0.SetWidth(80);
+    col0.SetWidth(m_column_widths[0]);
     m_listCtrlResults->InsertColumn(0, col0);
 
     wxListItem col1;
     col1.SetId(1);
     col1.SetText(_("Name"));
-    col1.SetWidth(300);
+    col1.SetWidth(m_column_widths[1]);
     m_listCtrlResults->InsertColumn(1, col1);
 
     wxListItem col2;
     col2.SetId(2);
     col2.SetText(_("Lat"));
-    col2.SetWidth(80);
+    col2.SetWidth(m_column_widths[2]);
     m_listCtrlResults->InsertColumn(2, col2);
 
     wxListItem col3;
     col3.SetId(3);
     col3.SetText(_("Lon"));
-    col3.SetWidth(80);
+    col3.SetWidth(m_column_widths[3]);
     m_listCtrlResults->InsertColumn(3, col3);
 
     wxListItem col4;
     col4.SetId(4);
     col4.SetText(wxString::Format(
         _("Dist (%s)"), getUsrDistanceUnit_Plugin(-1).c_str()));
-    col4.SetWidth(80);
+    col4.SetWidth(m_column_widths[4]);
     m_listCtrlResults->InsertColumn(4, col4);
 
     wxListItem col5;
@@ -858,16 +878,26 @@ void ObjSearchDialogImpl::ClearObjects()
     wxListItem col6;
     col6.SetId(6);
     col6.SetText(_("Scale"));
-    col6.SetWidth(80);
+    col6.SetWidth(m_column_widths[6]);
     m_listCtrlResults->InsertColumn(6, col6);
 
     wxListItem col7;
     col7.SetId(7);
     col7.SetText(_("Chart"));
-    col7.SetWidth(80);
+    col7.SetWidth(m_column_widths[7]);
     m_listCtrlResults->InsertColumn(7, col7);
 
     m_btnShowOnChart->Enable(false);
+}
+
+void ObjSearchDialogImpl::StoreColumnWidths()
+{
+    // There are no columns before the first search
+    if (m_listCtrlResults->GetColumnCount()
+        != static_cast<int>(m_column_widths.size()))
+        return;
+    for (size_t i = 0; i < m_column_widths.size(); i++)
+        m_column_widths[i] = m_listCtrlResults->GetColumnWidth(i);
 }
 
 void ObjSearchDialogImpl::AddObject(const wxString& feature,
@@ -905,6 +935,14 @@ void ObjSearchDialogImpl::SaveSettings()
     // A maximized or minimized dialog does not have the size to restore
     if (!IsMaximized() && !IsIconized())
         p_plugin->SetDialogSize(GetSize());
+    StoreColumnWidths();
+    wxString widths;
+    for (int width : m_column_widths) {
+        if (!widths.IsEmpty())
+            widths << ',';
+        widths << width;
+    }
+    p_plugin->SetColumnWidths(widths);
 }
 
 void ObjSearchDialogImpl::OnClose(wxCommandEvent& event) { Hide(); }
