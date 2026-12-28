@@ -197,6 +197,10 @@ protected:
 
 private:
     void SaveSettings();
+    /// Remember the widths of the result columns, the user may have changed
+    /// them
+    void StoreColumnWidths();
+    std::vector<int> m_column_widths;
     objsearch_pi* p_plugin;
 };
 
@@ -246,6 +250,12 @@ public:
     {
         m_iLimitRange = floor(fromUsrDistance_Plugin(val) + 0.5);
     }
+    /// Size of the search dialog to restore, wxDefaultSize if not known
+    wxSize GetDialogSize() { return m_dialog_size; }
+    void SetDialogSize(const wxSize& size) { m_dialog_size = size; }
+    /// Widths of the result columns separated by commas, empty if not known
+    wxString GetColumnWidths() { return m_column_widths; }
+    void SetColumnWidths(const wxString& widths) { m_column_widths = widths; }
 
     double GetLat()
     {
@@ -333,6 +343,8 @@ private:
 
     bool m_bCloseOnShow;
     int m_iLimitRange;
+    wxSize m_dialog_size;
+    wxString m_column_widths;
 
     wxFileConfig* m_pconfig;
     wxWindow* m_parent_window;
