@@ -246,6 +246,9 @@ public:
     {
         m_iLimitRange = floor(fromUsrDistance_Plugin(val) + 0.5);
     }
+    /// Size of the search dialog to restore, wxDefaultSize if not known
+    wxSize GetDialogSize() { return m_dialog_size; }
+    void SetDialogSize(const wxSize& size) { m_dialog_size = size; }
 
     double GetLat()
     {
@@ -333,6 +336,7 @@ private:
 
     bool m_bCloseOnShow;
     int m_iLimitRange;
+    wxSize m_dialog_size;
 
     wxFileConfig* m_pconfig;
     wxWindow* m_parent_window;

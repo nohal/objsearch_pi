@@ -228,6 +228,7 @@ objsearch_pi::objsearch_pi(void* ppimgr)
 
     m_bCloseOnShow = false;
     m_iLimitRange = 0;
+    m_dialog_size = wxDefaultSize;
     m_display_width = 0;
     m_display_height = 0;
     m_leftclick_tool_id = 0;
@@ -468,6 +469,10 @@ bool objsearch_pi::LoadConfig()
 
     pConf->Read(_T("CloseOnShow" ), &m_bCloseOnShow, 1);
     pConf->Read(_T("LimitRange" ), &m_iLimitRange, 0);
+    int width, height;
+    pConf->Read(_T("DialogWidth"), &width, -1);
+    pConf->Read(_T("DialogHeight"), &height, -1);
+    m_dialog_size = wxSize(width, height);
     return true;
 }
 
@@ -482,6 +487,10 @@ bool objsearch_pi::SaveConfig()
 
     pConf->Write(_T("CloseOnShow" ), m_bCloseOnShow);
     pConf->Write(_T("LimitRange" ), m_iLimitRange);
+    if (m_dialog_size.IsFullySpecified()) {
+        pConf->Write(_T("DialogWidth"), m_dialog_size.GetWidth());
+        pConf->Write(_T("DialogHeight"), m_dialog_size.GetHeight());
+    }
 
     return true;
 }
@@ -761,6 +770,15 @@ ObjSearchDialogImpl::ObjSearchDialogImpl(objsearch_pi* plugin, wxWindow* parent,
 
     m_cAutoClose->SetValue(p_plugin->GetAutoClose());
     m_scRange->SetValue(p_plugin->GetRangeLimit());
+
+    // Restore the size from the last session, as long as it fits the screen
+    wxSize saved_size = p_plugin->GetDialogSize();
+    if (saved_size.IsFullySpecified()) {
+        saved_size.DecTo(wxGetClientDisplayRect().GetSize());
+        saved_size.IncTo(GetMinSize());
+        SetSize(saved_size);
+        Centre(wxBOTH);
+    }
 }
 
 ObjSearchDialogImpl::~ObjSearchDialogImpl() { SaveSettings(); }
@@ -884,6 +902,9 @@ void ObjSearchDialogImpl::SaveSettings()
 {
     p_plugin->SetAutoClose(m_cAutoClose->GetValue());
     p_plugin->SetRangeLimit(m_scRange->GetValue());
+    // A maximized or minimized dialog does not have the size to restore
+    if (!IsMaximized() && !IsIconized())
+        p_plugin->SetDialogSize(GetSize());
 }
 
 void ObjSearchDialogImpl::OnClose(wxCommandEvent& event) { Hide(); }
